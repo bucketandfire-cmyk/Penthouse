@@ -478,7 +478,7 @@ async function loadStatus() {
       h('span', { class: 'chip' }, 'Active devs ', h('b', {}, num(o.active_devs))),
       h('span', { class: 'chip' }, 'Last trade ', h('b', {}, ago(o.last_trade_ts))),
       h('span', { class: 'chip' }, 'Metas updated ', h('b', {}, ago(o.last_meta_ts))),
-      ME.via === 'paid' && ME.expires ? h('span', { class: 'chip' }, 'Access until ', h('b', {}, day(ME.expires)), ' · ', h('a', { href: '#renew', onclick: (e) => { e.preventDefault(); showPaywall(true); } }, 'Renew')) : null);
+      ...(ME.via === 'paid' && ME.expires ? [h('span', { class: 'chip' }, 'Access until ', h('b', {}, day(ME.expires)), ' · ', h('a', { href: '#renew', onclick: (e) => { e.preventDefault(); showPaywall(true); } }, 'Renew'))] : []));
   } catch {}
 }
 function showGate(needLogin) {
