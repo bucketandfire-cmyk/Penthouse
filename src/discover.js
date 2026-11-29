@@ -12,6 +12,7 @@ const env = process.env;
 const C = {
   minPeakFdv: +env.MIN_PEAK_FDV_USD || 1_000_000,  // a "winner" peaked at least this high...
   minGainX: +env.MIN_GAIN_X || 3,                  // ...after a run of at least this multiple inside the window
+  maxPeakFdv: +env.MAX_PEAK_FDV_USD || 1_000_000_000, maxGainX: +env.MAX_GAIN_X || 5000, // sanity caps against bad candles
   minLiq: +env.MIN_LIQ_USD || 10_000,              // and still has real liquidity
   evalLimit: +env.EVAL_LIMIT || 120,               // pools evaluated per run (GeckoTerminal free tier is ~30 calls/min)
   tokensPerRun: +env.TOKENS_PER_RUN || 25,         // new winners analysed per run
@@ -84,8 +85,14 @@ async function evaluate() {
     const last = list[list.length - 1][4];
     let hi = 0, hiIdx = 0;
     list.forEach((c, i) => { if (c[2] > hi) { hi = c[2]; hiIdx = i; } });
-    const lowBefore = Math.min(...list.slice(0, hiIdx + 1).map((c) => c[3]).filter((x) => x > 0));
-    const gain = hi / lowBefore, peakFdv = p.fdv_usd * (hi / last);
+    // ignore dust candles (a $3 trade can print a near-zero low): the run starts from the lowest candle that had real volume
+    const real = list.slice(0, hiIdx + 1).filter((c) => c[3] > 0 && (c[5] || 0) >= 100);
+    if (!real.length) continue;
+    const lowBefore = Math.min(...real.map((c) => c[3]));
+    // fdv_usd was recorded at last_seen, so price it against the candle from that hour, not the newest one
+    const refC = list.filter((c) => c[0] <= p.last_seen).pop() || list[list.length - 1], ref = refC[4] > 0 ? refC[4] : last;
+    const gain = hi / lowBefore, peakFdv = p.fdv_usd * (hi / ref);
+    if (!(gain <= C.maxGainX) || !(peakFdv <= C.maxPeakFdv)) continue; // bad data, not a real run
     if (peakFdv >= C.minPeakFdv && gain >= C.minGainX && (p.liq_usd || 0) >= C.minLiq) {
       if (win.run(p.mint, p.pool, p.name, Math.round(peakFdv), Math.round(gain * 10) / 10, now, labelOf(p.dex, p.quote_mint)).changes) found++;
     }
