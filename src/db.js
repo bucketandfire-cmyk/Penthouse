@@ -45,4 +45,9 @@ CREATE TABLE IF NOT EXISTS wallet_events (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 for (const [t, n, d] of [['pools_seen', 'dex', 'TEXT'], ['pools_seen', 'quote_mint', 'TEXT'], ['winners', 'launchpad', 'TEXT'], ['token_meta', 'image', 'TEXT']]) {
   if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === n)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${n} ${d}`);
 }
+// Self-heal: drop rows produced by earlier bugs (stablecoin "buys", winners priced off dust candles)
+try {
+  db.prepare("DELETE FROM trades WHERE mint IN ('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB')").run();
+  db.prepare('DELETE FROM winners WHERE peak_fdv_usd > ? OR gain_x > ?').run(+process.env.MAX_PEAK_FDV_USD || 1_000_000_000, +process.env.MAX_GAIN_X || 5000);
+} catch (e) { console.error('cleanup skipped:', e.message); }
 export default db;
